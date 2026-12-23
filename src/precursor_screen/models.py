@@ -102,3 +102,94 @@ class PrecursorRoute:
         return (
             f"{left} -> {right}"
         )
+
+@dataclass(frozen=True)
+class MaterialsProjectRecord:
+    """
+    Materials Project information for one crystal structure.
+
+    One chemical formula may have multiple MP records.
+    """
+
+    material_id: str
+
+    formula_pretty: str
+
+    energy_above_hull_ev_atom: float | None
+
+    formation_energy_per_atom_ev: float | None
+
+    is_stable: bool | None
+
+    symmetry_symbol: str | None
+
+    symmetry_number: int | None
+
+    volume_a3: float | None
+
+    density_g_cm3: float | None
+
+@dataclass
+class PrecursorRecord:
+    """
+    Information associated with one chemical precursor.
+
+    A precursor may have multiple crystal structures in external
+    databases such as Materials Project.
+
+    The selected MP reference is a computational 0 K reference only.
+    It does not imply that the selected structure is the experimentally
+    observed precursor phase under synthesis or handling conditions.
+    """
+
+    formula: str
+
+    mp_entries: list[
+        MaterialsProjectRecord
+    ] = field(
+        default_factory=list
+    )
+
+    selected_mp_id: str | None = None
+
+    selection_reason: str | None = None
+
+    metadata: dict = field(
+        default_factory=dict
+    )
+
+
+    @property
+    def n_mp_entries(
+        self,
+    ) -> int:
+
+        return len(
+            self.mp_entries
+        )
+
+
+    @property
+    def selected_mp_entry(
+        self,
+    ) -> MaterialsProjectRecord | None:
+        """
+        Return the selected Materials Project entry.
+        """
+
+        if self.selected_mp_id is None:
+
+            return None
+
+
+        for entry in self.mp_entries:
+
+            if (
+                entry.material_id
+                == self.selected_mp_id
+            ):
+
+                return entry
+
+
+        return None

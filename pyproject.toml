@@ -21,6 +21,10 @@ dev = [
     "pytest",
 ]
 
+dependencies = [
+    "pymatgen",
+    "mp-api",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
