@@ -8,6 +8,11 @@ from precursor_screen.models import (
     MaterialsProjectRecord,
 )
 
+from precursor_screen.models import (
+    MaterialsProjectRecord,
+    PrecursorRecord,
+)
+
 
 def get_api_key() -> str:
 
@@ -326,3 +331,41 @@ def build_precursor_record(
 
 
     return precursor
+
+def build_precursor_records_for_route(
+    route,
+) -> list[PrecursorRecord]:
+    """
+    Build Materials Project precursor records for every precursor
+    participating in a candidate route.
+
+    Materials Project is queried only for precursor compounds, not
+    for the target material.
+
+    The selected structures are computational 0 K references and
+    should not be interpreted as experimentally observed phases.
+    """
+
+    precursor_records = []
+
+
+    for component in route.precursors:
+
+        formula = (
+            component
+            .compound
+            .formula
+        )
+
+
+        record = build_precursor_record(
+            formula
+        )
+
+
+        precursor_records.append(
+            record
+        )
+
+
+    return precursor_records
