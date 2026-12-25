@@ -13,6 +13,385 @@ from precursor_screen.models import (
     PrecursorRecord,
 )
 
+from datetime import (
+    datetime,
+    timedelta,
+    timezone,
+)
+
+import json
+from pathlib import Path
+
+###############################################################################
+# Materials Project cache
+###############################################################################
+
+CACHE_VERSION = 1
+
+DEFAULT_CACHE_MAX_AGE_DAYS = 30
+
+
+def default_cache_dir() -> Path:
+    """
+    Return the default local Materials Project cache directory.
+
+    Repository layout:
+
+        precursor-screen/
+            src/
+                precursor_screen/
+                    materials_project.py
+
+            data/
+                materials_project/
+    """
+
+    project_root = (
+        Path(__file__)
+        .resolve()
+        .parents[2]
+    )
+
+
+    return (
+        project_root
+        / "data"
+        / "materials_project"
+    )
+
+def cache_path_for_formula(
+    formula: str,
+    cache_dir: Path | None = None,
+) -> Path:
+
+    if cache_dir is None:
+
+        cache_dir = default_cache_dir()
+
+
+    ###########################################################################
+    # Formula names currently contain only safe chemical-formula characters.
+    #
+    # If the project later accepts arbitrary identifiers, this should be
+    # replaced by a more general filename sanitizer.
+    ###########################################################################
+
+    return (
+        cache_dir
+        / f"{formula}.json"
+    )
+
+def mp_record_to_dict(
+    record: MaterialsProjectRecord,
+) -> dict:
+
+    return {
+        "material_id":
+            record.material_id,
+
+        "formula_pretty":
+            record.formula_pretty,
+
+        "energy_above_hull_ev_atom":
+            record.energy_above_hull_ev_atom,
+
+        "formation_energy_per_atom_ev":
+            record.formation_energy_per_atom_ev,
+
+        "is_stable":
+            record.is_stable,
+
+        "symmetry_symbol":
+            record.symmetry_symbol,
+
+        "symmetry_number":
+            record.symmetry_number,
+
+        "volume_a3":
+            record.volume_a3,
+
+        "density_g_cm3":
+            record.density_g_cm3,
+    }
+
+def mp_record_from_dict(
+    data: dict,
+) -> MaterialsProjectRecord:
+
+    return MaterialsProjectRecord(
+        material_id=data[
+            "material_id"
+        ],
+
+        formula_pretty=data[
+            "formula_pretty"
+        ],
+
+        energy_above_hull_ev_atom=data.get(
+            "energy_above_hull_ev_atom"
+        ),
+
+        formation_energy_per_atom_ev=data.get(
+            "formation_energy_per_atom_ev"
+        ),
+
+        is_stable=data.get(
+            "is_stable"
+        ),
+
+        symmetry_symbol=data.get(
+            "symmetry_symbol"
+        ),
+
+        symmetry_number=data.get(
+            "symmetry_number"
+        ),
+
+        volume_a3=data.get(
+            "volume_a3"
+        ),
+
+        density_g_cm3=data.get(
+            "density_g_cm3"
+        ),
+    )
+
+def write_formula_cache(
+    formula: str,
+    records: list[MaterialsProjectRecord],
+    cache_dir: Path | None = None,
+) -> Path:
+    """
+    Write Materials Project query results to the local JSON cache.
+    """
+
+    if cache_dir is None:
+
+        cache_dir = default_cache_dir()
+
+
+    cache_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+
+    path = cache_path_for_formula(
+        formula,
+        cache_dir,
+    )
+
+
+    payload = {
+        "cache_version":
+            CACHE_VERSION,
+
+        "source":
+            "Materials Project",
+
+        "query_formula":
+            formula,
+
+        "retrieved_at":
+            datetime.now(
+                timezone.utc
+            ).isoformat(),
+
+        "n_entries":
+            len(
+                records
+            ),
+
+        "entries": [
+            mp_record_to_dict(
+                record
+            )
+            for record in records
+        ],
+    }
+
+
+    path.write_text(
+        json.dumps(
+            payload,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+    return path
+
+def read_formula_cache(
+    formula: str,
+    cache_dir: Path | None = None,
+) -> tuple[
+    list[MaterialsProjectRecord],
+    dict,
+] | None:
+    """
+    Read cached Materials Project records.
+
+    Returns
+    -------
+    (records, metadata)
+        If a valid cache exists.
+
+    None
+        If no cache exists.
+
+    Raises
+    ------
+    RuntimeError
+        If the cache exists but is malformed or incompatible.
+    """
+
+    path = cache_path_for_formula(
+        formula,
+        cache_dir,
+    )
+
+
+    if not path.exists():
+
+        return None
+
+
+    try:
+
+        payload = json.loads(
+            path.read_text(
+                encoding="utf-8"
+            )
+        )
+
+    except (
+        json.JSONDecodeError,
+        OSError,
+    ) as exc:
+
+        raise RuntimeError(
+            f"Could not read Materials Project cache:\n"
+            f"{path}"
+        ) from exc
+
+
+    if (
+        payload.get(
+            "cache_version"
+        )
+        != CACHE_VERSION
+    ):
+
+        raise RuntimeError(
+            "Materials Project cache version mismatch.\n"
+            f"File     : {path}\n"
+            f"Found    : {payload.get('cache_version')}\n"
+            f"Expected : {CACHE_VERSION}"
+        )
+
+
+    if (
+        payload.get(
+            "query_formula"
+        )
+        != formula
+    ):
+
+        raise RuntimeError(
+            "Materials Project cache formula mismatch.\n"
+            f"Requested : {formula}\n"
+            f"Cached    : {payload.get('query_formula')}"
+        )
+
+
+    records = [
+        mp_record_from_dict(
+            entry
+        )
+        for entry in payload.get(
+            "entries",
+            []
+        )
+    ]
+
+
+    metadata = {
+        "path":
+            str(
+                path
+            ),
+
+        "retrieved_at":
+            payload.get(
+                "retrieved_at"
+            ),
+
+        "source":
+            payload.get(
+                "source"
+            ),
+
+        "n_entries":
+            payload.get(
+                "n_entries"
+            ),
+    }
+
+
+    return (
+        records,
+        metadata,
+    )
+
+def cache_is_fresh(
+    metadata: dict,
+    max_age_days: int = DEFAULT_CACHE_MAX_AGE_DAYS,
+) -> bool:
+
+    retrieved_at = metadata.get(
+        "retrieved_at"
+    )
+
+
+    if retrieved_at is None:
+
+        return False
+
+
+    try:
+
+        timestamp = datetime.fromisoformat(
+            retrieved_at
+        )
+
+    except ValueError:
+
+        return False
+
+
+    if timestamp.tzinfo is None:
+
+        timestamp = timestamp.replace(
+            tzinfo=timezone.utc
+        )
+
+
+    age = (
+        datetime.now(
+            timezone.utc
+        )
+        - timestamp
+    )
+
+
+    return (
+        age
+        <= timedelta(
+            days=max_age_days
+        )
+    )
 
 def get_api_key() -> str:
 
@@ -32,7 +411,7 @@ def get_api_key() -> str:
     return api_key
 
 
-def query_formula(
+def query_formula_live(
     formula: str,
 ) -> list[MaterialsProjectRecord]:
     """
@@ -135,6 +514,88 @@ def query_formula(
                     doc.density
                 ),
             )
+        )
+
+
+    return records
+
+def query_formula(
+    formula: str,
+    *,
+    use_cache: bool = True,
+    refresh: bool = False,
+    cache_max_age_days: int = DEFAULT_CACHE_MAX_AGE_DAYS,
+    cache_dir: Path | None = None,
+) -> list[MaterialsProjectRecord]:
+    """
+    Query Materials Project with optional local caching.
+
+    Parameters
+    ----------
+    formula
+        Chemical formula to query.
+
+    use_cache
+        Read and write the local cache.
+
+    refresh
+        Force a live Materials Project query even if a fresh cache exists.
+
+    cache_max_age_days
+        Maximum cache age before a live refresh is performed.
+
+    cache_dir
+        Optional alternate cache location, primarily useful for testing.
+    """
+
+    ###########################################################################
+    # Try cache
+    ###########################################################################
+
+    if (
+        use_cache
+        and
+        not refresh
+    ):
+
+        cached = read_formula_cache(
+            formula,
+            cache_dir,
+        )
+
+
+        if cached is not None:
+
+            records, metadata = cached
+
+
+            if cache_is_fresh(
+                metadata,
+                cache_max_age_days,
+            ):
+
+                return records
+
+
+    ###########################################################################
+    # Live query
+    ###########################################################################
+
+    records = query_formula_live(
+        formula
+    )
+
+
+    ###########################################################################
+    # Update cache
+    ###########################################################################
+
+    if use_cache:
+
+        write_formula_cache(
+            formula,
+            records,
+            cache_dir,
         )
 
 
@@ -294,6 +755,8 @@ def select_zero_kelvin_reference(
 
 def build_precursor_record(
     formula: str,
+    *,
+    refresh: bool = False,
 ) -> PrecursorRecord:
     """
     Query Materials Project and construct a precursor record.
@@ -304,7 +767,8 @@ def build_precursor_record(
     """
 
     records = query_formula(
-        formula
+        formula,
+        refresh=refresh,
     )
 
 
@@ -334,16 +798,27 @@ def build_precursor_record(
 
 def build_precursor_records_for_route(
     route,
+    *,
+    refresh: bool = False,
 ) -> list[PrecursorRecord]:
     """
     Build Materials Project precursor records for every precursor
     participating in a candidate route.
 
-    Materials Project is queried only for precursor compounds, not
-    for the target material.
+    Parameters
+    ----------
+    route
+        Candidate precursor route.
 
-    The selected structures are computational 0 K references and
-    should not be interpreted as experimentally observed phases.
+    refresh
+        If True, bypass any existing Materials Project cache,
+        perform a live query, and update the local cache.
+
+    Notes
+    -----
+    Selected Materials Project structures are computational 0 K
+    references. They are not assumed to be the experimentally
+    present precursor phases.
     """
 
     precursor_records = []
@@ -359,7 +834,8 @@ def build_precursor_records_for_route(
 
 
         record = build_precursor_record(
-            formula
+            formula,
+            refresh=refresh,
         )
 
 

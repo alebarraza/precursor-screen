@@ -158,7 +158,7 @@ def test_cli_with_mp(
 
     monkeypatch.setattr(
         "precursor_screen.cli.build_precursor_records_for_route",
-        lambda route: fake_records,
+        lambda route, *, refresh=False: fake_records,
     )
 
 
@@ -242,3 +242,53 @@ def test_cli_without_mp_does_not_query_mp(
         "LiOH + LiCl -> Li2OHCl"
         in captured.out
     )
+
+def test_cli_refresh_mp(
+    monkeypatch,
+    capsys,
+):
+
+    captured_refresh = []
+
+
+    def fake_build_records(
+        route,
+        *,
+        refresh=False,
+    ):
+
+        captured_refresh.append(
+            refresh
+        )
+
+        return []
+
+
+    monkeypatch.setattr(
+        "precursor_screen.cli.build_precursor_records_for_route",
+        fake_build_records,
+    )
+
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "precursor-screen",
+            "Li2OHCl",
+            "--mp",
+            "--refresh-mp",
+        ],
+    )
+
+
+    return_code = main()
+
+
+    capsys.readouterr()
+
+
+    assert return_code == 0
+
+    assert captured_refresh == [
+        True
+    ]

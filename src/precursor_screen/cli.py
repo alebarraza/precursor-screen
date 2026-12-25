@@ -49,6 +49,7 @@ def print_section(
 def print_route_report(
     formula: str,
     include_mp: bool = False,
+    refresh_mp: bool = False,
 ):
 
     parsed = parse_hydroxyl_antiperovskite(
@@ -144,9 +145,10 @@ def print_route_report(
 
         precursor_records = (
             build_precursor_records_for_route(
-                route
+                route,
+                refresh=refresh_mp,
             )
-        )
+)
 
 
         for index, precursor in enumerate(
@@ -228,6 +230,16 @@ def build_parser():
         help=(
             "Query Materials Project for precursor crystal "
             "structures and report a computational 0 K reference."
+        ),
+    )
+
+    parser.add_argument(
+        "--refresh-mp",
+        action="store_true",
+
+        help=(
+            "Force a live Materials Project query and update "
+            "the local cache. Requires --mp."
         ),
     )
 
@@ -442,11 +454,22 @@ def main():
     args = parser.parse_args()
 
 
+    if (
+        args.refresh_mp
+        and
+        not args.mp
+    ):
+
+        parser.error(
+            "--refresh-mp requires --mp."
+        )
+
     try:
 
         print_route_report(
             args.formula,
             include_mp=args.mp,
+            refresh_mp=args.refresh_mp,
         )
 
 

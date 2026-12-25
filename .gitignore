@@ -8,3 +8,7 @@ dist/
 
 .env
 .DS_Store
+
+# Generated Materials Project cache
+data/materials_project/*.json
+!data/materials_project/.gitkeep
