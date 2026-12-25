@@ -446,6 +446,63 @@ def print_mp_precursor(
             precursor.selection_reason
         )
 
+    provenance = (
+        precursor.mp_provenance
+    )
+
+
+    if provenance is not None:
+
+        print()
+
+        print(
+            "Materials Project provenance"
+        )
+
+
+        print(
+            f"{'Data source':18s}: "
+            f"{provenance.query_source}"
+        )
+
+
+        if provenance.retrieved_at:
+
+            print(
+                f"{'Retrieved at':18s}: "
+                f"{provenance.retrieved_at}"
+            )
+
+
+        if provenance.cache_age_days is not None:
+
+            print(
+                f"{'Cache age':18s}: "
+                f"{provenance.cache_age_days:.3f} days"
+            )
+
+
+        if provenance.cache_version is not None:
+
+            print(
+                f"{'Cache version':18s}: "
+                f"{provenance.cache_version}"
+            )
+
+
+        print(
+            f"{'Cache updated':18s}: "
+            f"{'YES' if provenance.cache_updated else 'NO'}"
+        )
+
+
+        if provenance.cache_path:
+
+            print(
+                f"{'Cache file':18s}: "
+                f"{provenance.cache_path}"
+            )
+
 def main():
 
     parser = build_parser()

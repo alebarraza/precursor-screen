@@ -129,6 +129,45 @@ class MaterialsProjectRecord:
 
     density_g_cm3: float | None
 
+@dataclass(frozen=True)
+class MaterialsProjectProvenance:
+    """
+    Provenance describing the Materials Project data associated
+    with a precursor.
+
+    query_source
+        "cache" or "live"
+
+    retrieved_at
+        UTC timestamp describing when the data were originally
+        retrieved from Materials Project.
+
+    cache_path
+        Local cache file associated with the query, if applicable.
+
+    cache_age_days
+        Age of the cached MP data at the time it was accessed.
+
+    cache_version
+        Version of the precursor-screen cache schema.
+
+    cache_updated
+        True when the current operation performed a live MP query
+        and wrote/refreshed the local cache.
+    """
+
+    query_source: str
+
+    retrieved_at: str | None = None
+
+    cache_path: str | None = None
+
+    cache_age_days: float | None = None
+
+    cache_version: int | None = None
+
+    cache_updated: bool = False
+
 @dataclass
 class PrecursorRecord:
     """
@@ -158,6 +197,7 @@ class PrecursorRecord:
         default_factory=dict
     )
 
+    mp_provenance: MaterialsProjectProvenance | None = None
 
     @property
     def n_mp_entries(

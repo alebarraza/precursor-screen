@@ -17,6 +17,10 @@ from precursor_screen.models import (
     MaterialsProjectRecord,
 )
 
+from precursor_screen.materials_project import (
+    query_formula_with_provenance,
+)
+
 def make_record():
 
     return MaterialsProjectRecord(
@@ -331,4 +335,192 @@ def test_refresh_bypasses_cache(
     assert (
         cached_records[0].material_id
         == "mp-new"
+    )
+
+def test_cached_query_provenance(
+    tmp_path,
+    monkeypatch,
+):
+
+    from precursor_screen import (
+        materials_project,
+    )
+
+
+    record = make_record()
+
+
+    materials_project.write_formula_cache(
+        "LiCl",
+        [
+            record
+        ],
+        cache_dir=tmp_path,
+    )
+
+
+    def fail_live_query(
+        formula,
+    ):
+
+        raise AssertionError(
+            "Live query should not occur."
+        )
+
+
+    monkeypatch.setattr(
+        materials_project,
+        "query_formula_live",
+        fail_live_query,
+    )
+
+
+    records, provenance = (
+        materials_project
+        .query_formula_with_provenance(
+            "LiCl",
+            cache_dir=tmp_path,
+        )
+    )
+
+
+    assert len(records) == 1
+
+
+    assert (
+        provenance.query_source
+        == "cache"
+    )
+
+
+    assert (
+        provenance.cache_updated
+        is False
+    )
+
+
+    assert (
+        provenance.cache_version
+        == 1
+    )
+
+
+    assert (
+        provenance.cache_age_days
+        is not None
+    )
+
+def test_live_query_provenance(
+    tmp_path,
+    monkeypatch,
+):
+
+    from precursor_screen import (
+        materials_project,
+    )
+
+
+    record = make_record()
+
+
+    def fake_live_query(
+        formula,
+    ):
+
+        return [
+            record
+        ]
+
+
+    monkeypatch.setattr(
+        materials_project,
+        "query_formula_live",
+        fake_live_query,
+    )
+
+
+    records, provenance = (
+        materials_project
+        .query_formula_with_provenance(
+            "LiCl",
+            refresh=True,
+            cache_dir=tmp_path,
+        )
+    )
+
+
+    assert len(records) == 1
+
+
+    assert (
+        provenance.query_source
+        == "live"
+    )
+
+
+    assert (
+        provenance.cache_updated
+        is True
+    )
+
+
+    assert (
+        provenance.cache_age_days
+        == 0.0
+    )
+
+
+    assert (
+        provenance.cache_version
+        == 1
+    )
+
+def test_cached_retrieval_timestamp_is_preserved(
+    tmp_path,
+):
+
+    record = make_record()
+
+
+    write_formula_cache(
+        "LiCl",
+        [
+            record
+        ],
+        cache_dir=tmp_path,
+    )
+
+
+    first = read_formula_cache(
+        "LiCl",
+        cache_dir=tmp_path,
+    )
+
+
+    assert first is not None
+
+
+    _, first_metadata = first
+
+
+    second = read_formula_cache(
+        "LiCl",
+        cache_dir=tmp_path,
+    )
+
+
+    assert second is not None
+
+
+    _, second_metadata = second
+
+
+    assert (
+        first_metadata[
+            "retrieved_at"
+        ]
+        ==
+        second_metadata[
+            "retrieved_at"
+        ]
     )

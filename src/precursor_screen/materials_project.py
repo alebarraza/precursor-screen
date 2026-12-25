@@ -22,6 +22,12 @@ from datetime import (
 import json
 from pathlib import Path
 
+from precursor_screen.models import (
+    MaterialsProjectProvenance,
+    MaterialsProjectRecord,
+    PrecursorRecord,
+)
+
 ###############################################################################
 # Materials Project cache
 ###############################################################################
@@ -337,6 +343,11 @@ def read_formula_cache(
             payload.get(
                 "n_entries"
             ),
+
+        "cache_version":
+            payload.get(
+                "cache_version"
+            ),
     }
 
 
@@ -391,6 +402,207 @@ def cache_is_fresh(
         <= timedelta(
             days=max_age_days
         )
+    )
+
+def cache_age_days(
+    metadata: dict,
+) -> float | None:
+    """
+    Return the age of cached Materials Project data in days.
+    """
+
+    retrieved_at = metadata.get(
+        "retrieved_at"
+    )
+
+
+    if retrieved_at is None:
+
+        return None
+
+
+    try:
+
+        timestamp = datetime.fromisoformat(
+            retrieved_at
+        )
+
+    except ValueError:
+
+        return None
+
+
+    if timestamp.tzinfo is None:
+
+        timestamp = timestamp.replace(
+            tzinfo=timezone.utc
+        )
+
+
+    age = (
+        datetime.now(
+            timezone.utc
+        )
+        - timestamp
+    )
+
+
+    return (
+        age.total_seconds()
+        / 86400.0
+    )
+
+def query_formula_with_provenance(
+    formula: str,
+    *,
+    use_cache: bool = True,
+    refresh: bool = False,
+    cache_max_age_days: int = DEFAULT_CACHE_MAX_AGE_DAYS,
+    cache_dir: Path | None = None,
+) -> tuple[
+    list[MaterialsProjectRecord],
+    MaterialsProjectProvenance,
+]:
+
+    ###########################################################################
+    # Try cache
+    ###########################################################################
+
+    if (
+        use_cache
+        and
+        not refresh
+    ):
+
+        cached = read_formula_cache(
+            formula,
+            cache_dir,
+        )
+
+
+        if cached is not None:
+
+            records, metadata = cached
+
+
+            if cache_is_fresh(
+                metadata,
+                cache_max_age_days,
+            ):
+
+                provenance = MaterialsProjectProvenance(
+                    query_source="cache",
+
+                    retrieved_at=metadata.get(
+                        "retrieved_at"
+                    ),
+
+                    cache_path=metadata.get(
+                        "path"
+                    ),
+
+                    cache_age_days=cache_age_days(
+                        metadata
+                    ),
+
+                    cache_version=metadata.get(
+                        "cache_version"
+                    ),
+
+                    cache_updated=False,
+                )
+
+
+                return (
+                    records,
+                    provenance,
+                )
+
+
+    ###########################################################################
+    # Live query
+    ###########################################################################
+
+    records = query_formula_live(
+        formula
+    )
+
+
+    retrieved_at = (
+        datetime.now(
+            timezone.utc
+        )
+        .isoformat()
+    )
+
+
+    cache_path = None
+
+
+    ###########################################################################
+    # Write cache
+    ###########################################################################
+
+    if use_cache:
+
+        path = write_formula_cache(
+            formula,
+            records,
+            cache_dir,
+        )
+
+
+        cache_path = str(
+            path
+        )
+
+
+        #######################################################################
+        # Read timestamp from the file we actually wrote.
+        #
+        # This guarantees provenance agrees with the cache rather than using
+        # a separately generated timestamp.
+        #######################################################################
+
+        cached = read_formula_cache(
+            formula,
+            cache_dir,
+        )
+
+
+        if cached is not None:
+
+            _, metadata = cached
+
+
+            retrieved_at = metadata.get(
+                "retrieved_at",
+                retrieved_at,
+            )
+
+
+    provenance = MaterialsProjectProvenance(
+        query_source="live",
+
+        retrieved_at=retrieved_at,
+
+        cache_path=cache_path,
+
+        cache_age_days=0.0,
+
+        cache_version=(
+            CACHE_VERSION
+            if use_cache
+            else None
+        ),
+
+        cache_updated=use_cache,
+    )
+
+
+    return (
+        records,
+        provenance,
     )
 
 def get_api_key() -> str:
@@ -766,9 +978,11 @@ def build_precursor_record(
     precursor phase.
     """
 
-    records = query_formula(
-        formula,
-        refresh=refresh,
+    records, provenance = (
+        query_formula_with_provenance(
+            formula,
+            refresh=refresh,
+        )
     )
 
 
@@ -791,8 +1005,9 @@ def build_precursor_record(
         ),
 
         selection_reason=reason,
-    )
 
+        mp_provenance=provenance,
+    )
 
     return precursor
 
